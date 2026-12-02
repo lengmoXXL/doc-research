@@ -16,6 +16,37 @@ from pygments.formatters import HtmlFormatter
 
 from .mdtext import IMAGE_RE
 
+_CJK = r"\u4e00-\u9fff"
+
+_CJK_PUNCT = "，。；：！？、…—”’）》】〉」』"
+
+CJK_SOFT_BREAK_RE = re.compile(
+    rf"(?<=[{_CJK}{_CJK_PUNCT}])\n(?=[{_CJK}{_CJK_PUNCT}])"
+    rf"|(?<=[{_CJK_PUNCT}])\n"
+)
+
+
+class CjkSoftBreakTreeprocessor(markdown.treeprocessors.Treeprocessor):
+    """中文软换行不渲染成空格：汉字之间、中文标点后的换行去掉；
+    中英边界的换行保留（浏览器渲染为必需的空格）。代码块不动。"""
+
+    def run(self, root):
+        def walk(node, in_code):
+            code = in_code or node.tag in ("pre", "code")
+            if not code and node.text:
+                node.text = CJK_SOFT_BREAK_RE.sub("", node.text)
+            for child in node:
+                walk(child, code)
+            if not in_code and node.tail:
+                node.tail = CJK_SOFT_BREAK_RE.sub("", node.tail)
+        walk(root, False)
+
+
+class CjkSoftBreakExtension(markdown.extensions.Extension):
+    def extendMarkdown(self, md):
+        md.treeprocessors.register(CjkSoftBreakTreeprocessor(md), "cjk_soft_break", 5)
+
+
 MD_EXTENSIONS = [
     "tables",
     "footnotes",
@@ -25,6 +56,7 @@ MD_EXTENSIONS = [
     "attr_list",
     "pymdownx.superfences",
     "pymdownx.arithmatex",
+    CjkSoftBreakExtension(),
 ]
 
 # 译文保留原文的 GitHub 风格锚点链接（如 #acid-的含义），slugify 须保留中文
